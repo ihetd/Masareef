@@ -14,6 +14,7 @@
     s = String(s || '')
       .replace(/[٠-٩]/g, d => AR_DIG.indexOf(d))
       .replace(/[۰-۹]/g, d => FA_DIG.indexOf(d))
+      .replace(/[\u200B-\u200F\u202A-\u202E\u2066-\u2069\uFEFF\u061C]/g, '')   // invisible marks Safari adds
       .replace(/٫/g, '.')
       .replace(/[ً-ْـ]/g, '');           // harakat + tatweel
     s = s.replace(/(\d)[,٬،](?=\d{3}(?!\d))/g, '$1');   // 300,000 -> 300000
@@ -147,7 +148,7 @@
     'سجل', 'سجلي', 'اكتب', 'اكتبلي', 'حطلي', 'سجللي']);
   const NOTE_SKIP = nset(['اليوم', 'هسه', 'هسة', 'هسع', 'يعني', 'اني', 'انا', 'امس', 'البارحة', 'البارح', 'اول', 'قبل',
     'على', 'عل', 'علي', 'دينار', 'دنانير', 'عراقي', 'بس', 'حقها', 'حقه', 'سعرها', 'سعره', 'بسعر', 'قيمتها',
-    'بيها', 'بيه', 'و', 'ب', 'من', 'لا', 'قصدي', 'اقصد', 'ال', '|', 'شي', 'شغلة', 'الي', 'اللي']);
+    'بيها', 'بيه', 'و', 'ب', 'من', 'لا', 'قصدي', 'اقصد', 'مو', 'هذا', 'هاي', 'هاذا', 'الشهر', 'هالشهر', 'ال', '|', 'شي', 'شغلة', 'الي', 'اللي']);
 
   function variants(w) {
     const out = [w];
@@ -251,7 +252,8 @@
   }
 
   // "30 الف لا 300 الف" / "الفين قصدي ثلاث تالاف": drop the amount said before the correction word.
-  const CORR = nset(['لا', 'لالا', 'اقصد', 'قصدي', 'عفوا', 'اسف', 'سوري', 'غلط', 'مو']);
+  const CORR = nset(['لا', 'لالا', 'اقصد', 'قصدي', 'عفوا', 'اسف', 'سوري', 'غلط']);
+  const NOT = nset(['مو', 'مش', 'ليس', 'وليس', 'ومو']);
   function applyCorrections(ot, nt) {
     for (let guard = 0; guard < 10; guard++) {
       const ph = findPhrases(nt);
@@ -265,6 +267,14 @@
         let e = k;
         while (e + 1 < nt.length && (CORR.has(nt[e + 1]) || nt[e + 1] === '|')) e++;
         ot.splice(p.start, e - p.start + 1); nt.splice(p.start, e - p.start + 1);
+        changed = true;
+      }
+      // "استلمت 300 مو صرفت 300": drop "مو" and everything up to the amount after it
+      for (let k = 0; k < nt.length && !changed; k++) {
+        if (!NOT.has(nt[k])) continue;
+        const before = ph.some(q => q.end < k), after = ph.find(q => q.start > k);
+        if (!before || !after) continue;
+        ot.splice(k, after.end - k + 1); nt.splice(k, after.end - k + 1);
         changed = true;
       }
       if (!changed) return;
