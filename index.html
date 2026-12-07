@@ -1,0 +1,498 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#f2ede3" media="(prefers-color-scheme: light)">
+<meta name="theme-color" content="#1b1a17" media="(prefers-color-scheme: dark)">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="مصاريفي">
+<title>مصاريفي</title>
+<link rel="preload" href="fonts/thmanyahsans-Regular.otf" as="font" type="font/otf" crossorigin>
+<style>
+  @font-face { font-family: "Thmanyah Sans"; src: local("Thmanyah Sans"), url("fonts/thmanyahsans-Regular.otf") format("opentype"); font-weight: 400; font-display: swap; }
+  @font-face { font-family: "Thmanyah Sans"; src: local("Thmanyah Sans Bold"), url("fonts/thmanyahsans-Bold.otf") format("opentype"); font-weight: 700; font-display: swap; }
+  @font-face { font-family: "Thmanyah Serif"; src: local("Thmanyah Serif Display Bold"), url("fonts/thmanyahserifdisplay-Bold.otf") format("opentype"); font-weight: 700; font-display: swap; }
+
+  :root {
+    --paper: #fbf6ec; --ink: #17140f; --muted: #786f61; --rule: #e7dcc9; --faint: #f2e9d8;
+    --blue: #2441d1; --orange: #ff5b23; --yellow: #ffcf3d; --green: #17924d; --on-blue: #fff; --hl: #ffcf3d;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root { --paper: #15130f; --ink: #f4ede0; --muted: #a39a8a; --rule: #332f27; --faint: #221f19;
+      --blue: #3150e6; --green: #4cc27f; --hl: #3150e6; }
+  }
+  * { box-sizing: border-box; }
+  html { -webkit-text-size-adjust: 100%; }
+  body { margin: 0; background: var(--paper); color: var(--ink);
+    font: 17px/1.65 "Thmanyah Sans", "SF Arabic", Tahoma, sans-serif; -webkit-tap-highlight-color: transparent; }
+  main { max-width: 520px; margin: 0 auto; padding: calc(env(safe-area-inset-top) + 18px) 18px calc(env(safe-area-inset-bottom) + 48px); }
+  button, input, select { font: inherit; color: inherit; }
+  button { cursor: pointer; background: none; border: 0; padding: 0; }
+  .serif { font-family: "Thmanyah Serif", "Thmanyah Sans", serif; font-weight: 700; }
+  .num { font-variant-numeric: tabular-nums; }
+  [hidden] { display: none !important; }
+  :focus-visible { outline: 2px solid var(--orange); outline-offset: 3px; }
+  .sw { display: inline-block; width: 10px; height: 10px; background: var(--c, var(--muted)); margin-inline-end: 7px; vertical-align: 1px; transform: rotate(45deg); }
+
+  /* top */
+  .top { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; }
+  .top h1 { font-size: 32px; margin: 0; line-height: 1.2; background: linear-gradient(transparent 62%, var(--hl) 62%, var(--hl) 92%, transparent 92%); padding: 0 2px; }
+  .today { color: var(--muted); font-size: 14px; }
+  .month { display: flex; align-items: center; justify-content: space-between; margin: 14px 0 12px; padding: 4px 0; }
+  .month strong { font-size: 17px; }
+  .month button { display: flex; align-items: center; gap: 2px; font-size: 14px; color: var(--muted); padding: 6px 2px; }
+  .month button svg { width: 16px; height: 16px; }
+  .month button:disabled { visibility: hidden; }
+
+  /* balance panel */
+  .balance { background: var(--blue); color: var(--on-blue); padding: 20px 20px 18px; border-radius: 6px; position: relative; overflow: hidden; }
+  .balance::after { content: ""; position: absolute; width: 150px; height: 150px; border-radius: 50%; background: var(--orange); left: -50px; top: -60px; opacity: .95; }
+  .balance > * { position: relative; z-index: 1; }
+  .balance .lbl { font-size: 15px; opacity: .85; }
+  .balance .big { font-size: 54px; line-height: 1.1; margin: 4px 0 6px; }
+  .balance .big small { font-family: "Thmanyah Sans", sans-serif; font-weight: 700; font-size: 18px; color: var(--yellow); margin-inline-start: 8px; }
+  .balance .big.neg { color: var(--yellow); }
+  .meter { height: 8px; background: rgba(255,255,255,.22); margin: 14px 0 12px; border-radius: 2px; overflow: hidden; }
+  .meter i { display: block; height: 100%; background: var(--yellow); }
+  .meter.over i { background: var(--orange); }
+  .pair { display: flex; gap: 22px; font-size: 15px; flex-wrap: wrap; }
+  .pair span { opacity: .8; }
+  .note { font-size: 15px; margin: 10px 0 0; padding: 10px 14px; background: var(--yellow); color: #17140f; border-radius: 0 0 6px 6px; }
+
+  /* voice */
+  .say { margin: 26px 0 8px; display: grid; grid-template-columns: auto 1fr; gap: 16px; align-items: center; }
+  .mic { width: 82px; height: 82px; border-radius: 50%; background: var(--orange); color: #fff;
+    display: grid; place-items: center; position: relative; touch-action: manipulation; box-shadow: 4px 4px 0 var(--ink); transition: transform .1s, box-shadow .1s; }
+  .mic:active { transform: translate(3px, 3px); box-shadow: 1px 1px 0 var(--ink); }
+  .mic svg { width: 32px; height: 32px; }
+  .mic.on { background: var(--blue); }
+  .mic.on::after { content: ""; position: absolute; inset: -7px; border-radius: 50%; border: 3px solid var(--blue); animation: ring 1.1s ease-out infinite; }
+  @keyframes ring { from { transform: scale(.92); opacity: .8; } to { transform: scale(1.22); opacity: 0; } }
+  @media (prefers-reduced-motion: reduce) { .mic.on::after { animation: none; } .mic { transition: none; } }
+  .mic:disabled { opacity: .35; cursor: default; }
+  .status { margin: 0; font-size: 15px; color: var(--muted); }
+  .status.ok { color: var(--green); font-weight: 700; }
+  .heard { margin: 2px 0 0; font-size: 17px; min-height: 1.65em; }
+  .typed { display: flex; border: 2px solid var(--ink); border-radius: 6px; margin-top: 8px; background: var(--paper); }
+  .typed input { flex: 1; min-width: 0; border: 0; background: transparent; padding: 10px 12px; font-size: 17px; outline: none; }
+  .typed input::placeholder { color: var(--muted); opacity: .8; }
+  .typed button { font-weight: 700; padding: 0 16px; background: var(--ink); color: var(--paper); border-radius: 0 3px 3px 0; }
+  [dir="rtl"] .typed button { border-radius: 3px 0 0 3px; }
+
+  /* tabs */
+  .tabs { display: flex; gap: 22px; margin: 30px 0 6px; border-bottom: 1px solid var(--rule); }
+  .tabs button { padding: 8px 0; color: var(--muted); border-bottom: 3px solid transparent; margin-bottom: -1px; }
+  .tabs button[aria-selected="true"] { color: var(--ink); border-color: var(--orange); font-weight: 700; }
+
+  /* log */
+  .day { margin-top: 20px; }
+  .dayhead { display: flex; justify-content: space-between; font-size: 14px; padding-bottom: 4px; border-bottom: 2px solid var(--ink); }
+  .dayhead span:first-child { font-weight: 700; }
+  .dayhead span:last-child { color: var(--orange); font-weight: 700; }
+  .row { display: flex; align-items: center; gap: 10px; padding: 10px 0; border-bottom: 1px solid var(--rule); }
+  .row .what { flex: 1; min-width: 0; }
+  .row .what b { font-weight: 400; display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .row select { appearance: none; -webkit-appearance: none; border: 0; background: transparent; font-size: 13px; font-weight: 700;
+    color: var(--c, var(--muted)); padding: 0; cursor: pointer; }
+  .row .amt { font-weight: 700; white-space: nowrap; font-size: 18px; }
+  .row .amt.in { color: var(--green); }
+  .row .del { color: var(--muted); width: 28px; height: 28px; font-size: 20px; line-height: 1; }
+  .empty { color: var(--muted); padding: 26px 0; }
+
+  /* stats */
+  .block { margin-top: 26px; }
+  .block h2 { font-size: 23px; margin: 0 0 10px; line-height: 1.3; }
+  .tipsbox { background: var(--yellow); color: #17140f; padding: 16px 18px 8px; border-radius: 6px; }
+  .tips { margin: 0; padding: 0; list-style: none; counter-reset: t; }
+  .tips li { counter-increment: t; position: relative; padding: 8px 30px 10px 0; border-top: 1px solid rgba(0,0,0,.15); font-size: 16px; }
+  .tips li:first-child { border-top: 0; }
+  .tips li::before { content: counter(t); position: absolute; right: 0; top: 6px; font-family: "Thmanyah Serif", serif; font-weight: 700; font-size: 20px; color: var(--orange); }
+  .tips b { font-weight: 700; }
+  .cat { padding: 8px 0; }
+  .cat .t { display: flex; justify-content: space-between; gap: 10px; font-size: 16px; }
+  .cat .t span small { color: var(--muted); font-size: 13px; margin-inline-start: 6px; }
+  .cat .bar { height: 12px; background: var(--faint); margin-top: 5px; border-radius: 2px; overflow: hidden; }
+  .cat .bar i { display: block; height: 100%; background: var(--c); }
+  .cat .sub { font-size: 13px; color: var(--muted); }
+  .days { display: flex; align-items: flex-end; gap: 2px; height: 140px; position: relative; direction: ltr; border-bottom: 2px solid var(--ink); }
+  .days .d { flex: 1; background: var(--blue); border-radius: 2px 2px 0 0; }
+  .days .d.over { background: var(--orange); }
+  .days .limit { position: absolute; left: 0; right: 0; border-top: 2px dashed var(--ink); opacity: .5; }
+  .daylbl { display: flex; justify-content: space-between; font-size: 12px; color: var(--muted); direction: ltr; margin-top: 4px; }
+  .legend { font-size: 13px; color: var(--muted); margin-top: 6px; }
+
+  /* table */
+  .tablewrap { overflow-x: auto; margin-top: 10px; }
+  table { width: 100%; border-collapse: collapse; font-size: 15px; }
+  th, td { text-align: right; padding: 8px 4px; border-bottom: 1px solid var(--rule); }
+  thead th { font-weight: 700; font-size: 13px; background: var(--ink); color: var(--paper); }
+  tfoot th { border-bottom: 0; font-weight: 700; background: var(--yellow); color: #17140f; }
+  td.n, th.n { text-align: left; font-variant-numeric: tabular-nums; white-space: nowrap; }
+
+  .foot { display: flex; gap: 20px; margin-top: 34px; font-size: 14px; }
+  .foot button { color: var(--muted); text-decoration: underline; text-underline-offset: 3px; }
+
+  .toast { position: fixed; left: 50%; bottom: calc(env(safe-area-inset-bottom) + 16px); transform: translate(-50%, 160%);
+    background: var(--blue); color: #fff; padding: 12px 16px; display: flex; gap: 14px; align-items: center; border-radius: 6px;
+    max-width: calc(100% - 32px); width: max-content; transition: transform .22s ease-out; z-index: 10; font-size: 15px; box-shadow: 3px 3px 0 var(--ink); }
+  .toast.show { transform: translate(-50%, 0); }
+  .toast button { color: var(--yellow); font-weight: 700; }
+</style>
+</head>
+<body>
+<main>
+  <div class="top">
+    <h1 class="serif">مصاريفي</h1>
+    <span class="today" id="today"></span>
+  </div>
+
+  <nav class="month" aria-label="الشهر">
+    <button id="prevM"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M9 6l6 6-6 6"/></svg><span id="prevName"></span></button>
+    <strong id="monthName"></strong>
+    <button id="nextM"><span id="nextName"></span><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M15 6l-6 6 6 6"/></svg></button>
+  </nav>
+
+  <section class="balance" aria-label="ملخص الشهر">
+    <div class="lbl">باقيلك</div>
+    <div class="big serif num" id="sLeft">0</div>
+    <div class="meter" id="prog"><i></i></div>
+    <div class="pair"><div><span>استلمت</span> <b class="num" id="sIn">0</b></div><div><span>صرفت</span> <b class="num" id="sOut">0</b></div></div>
+    <p class="note" id="sHint" hidden></p>
+  </section>
+
+  <section class="say" aria-label="سجّل">
+    <button class="mic" id="mic" aria-label="اضغط واحجي">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5.5 11a6.5 6.5 0 0 0 13 0M12 17.5V21"/></svg>
+    </button>
+    <div>
+      <p class="status" id="status">اضغط واحجي، مثل: صرفت الفين كراج</p>
+      <p class="heard" id="heard" aria-live="polite"></p>
+    </div>
+  </section>
+  <form class="typed" id="typeForm">
+    <input id="typeIn" autocomplete="off" aria-label="اكتب المصروف" placeholder="أو اكتب هنا: اشتريت جكاير بالف">
+    <button type="submit">سجّل</button>
+  </form>
+
+  <nav class="tabs" role="tablist">
+    <button role="tab" aria-selected="true" data-tab="log">السجل</button>
+    <button role="tab" aria-selected="false" data-tab="stats">الإحصائيات</button>
+    <button role="tab" aria-selected="false" data-tab="table">الجدول</button>
+  </nav>
+
+  <section id="tab-log"></section>
+  <section id="tab-stats" hidden></section>
+  <section id="tab-table" hidden></section>
+
+  <div class="foot">
+    <button id="exportBtn">نزّل الشهر كملف إكسل</button>
+    <button id="wipeBtn">امسح كلشي</button>
+  </div>
+</main>
+
+<div class="toast" id="toast" role="status"><span id="toastMsg"></span><button id="undoBtn">تراجع</button></div>
+
+<script src="parser.js"></script>
+<script>
+(() => {
+  'use strict';
+  const P = window.MasareefParser;
+  const KEY = 'masareef.v1';
+  const $ = id => document.getElementById(id);
+  const CAT = Object.fromEntries(P.CATS.concat(P.INCOME_CAT).map(c => [c.id, c]));
+  CAT.income.name = 'وارد';
+  const COLOR = { food: '#ff5b23', drinks: '#a0522d', transport: '#2441d1', smoke: '#6f6a63', phone: '#0fa3a3', study: '#7b4bd6',
+    health: '#17924d', clothes: '#e8559a', fun: '#e0a100', home: '#8a5a44', personal: '#c2185b', gifts: '#b8860b', other: '#9a9284', income: '#17924d' };
+  const col = id => COLOR[id] || COLOR.other;
+
+  // ---------- storage ----------
+  let entries = [];
+  try { entries = JSON.parse(localStorage.getItem(KEY)) || []; } catch { entries = []; }
+  const save = () => localStorage.setItem(KEY, JSON.stringify(entries));
+  const uid = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 7);
+
+  // ---------- dates & numbers (Iraqi month names, always Gregorian) ----------
+  const MONTHS = ['كانون الثاني', 'شباط', 'آذار', 'نيسان', 'أيار', 'حزيران', 'تموز', 'آب', 'أيلول', 'تشرين الأول', 'تشرين الثاني', 'كانون الأول'];
+  const DAYS = ['الأحد', 'الاثنين', 'الثلاثاء', 'الأربعاء', 'الخميس', 'الجمعة', 'السبت'];
+  const nf = new Intl.NumberFormat('en-US');
+  const n = x => nf.format(Math.round(x));
+  const n1 = x => nf.format(+x.toFixed(1));
+  const money = x => n(x) + ' د.ع';
+  const short = x => x >= 1e6 ? n1(x / 1e6) + ' مليون' : x >= 1000 ? n1(x / 1000) + ' ألف' : n(x);
+  const dayLabel = d => `${DAYS[d.getDay()]} ${n(d.getDate())} ${MONTHS[d.getMonth()]}`;
+  const esc = s => String(s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+  const dayKey = ts => { const d = new Date(ts); return d.getFullYear() + '-' + d.getMonth() + '-' + d.getDate(); };
+
+  // ---------- month view ----------
+  let vy, vm;
+  const goToday = () => { const t = new Date(); vy = t.getFullYear(); vm = t.getMonth(); };
+  goToday();
+  const shift = k => { vm += k; if (vm < 0) { vm = 11; vy--; } if (vm > 11) { vm = 0; vy++; } render(); };
+  $('prevM').onclick = () => shift(-1);
+  $('nextM').onclick = () => shift(1);
+  const inView = e => { const d = new Date(e.ts); return d.getFullYear() === vy && d.getMonth() === vm; };
+
+  function monthInfo() {
+    const list = entries.filter(inView).sort((a, b) => b.ts - a.ts);
+    const income = list.filter(e => e.type === 'in').reduce((s, e) => s + e.amount, 0);
+    const spent = list.filter(e => e.type === 'out').reduce((s, e) => s + e.amount, 0);
+    const dim = new Date(vy, vm + 1, 0).getDate();
+    const today = new Date();
+    const isCur = today.getFullYear() === vy && today.getMonth() === vm;
+    const isPast = new Date(vy, vm + 1, 1) <= today;
+    const dayNow = isCur ? today.getDate() : isPast ? dim : 0;
+    const daysLeft = isCur ? dim - today.getDate() + 1 : isPast ? 0 : dim;
+    return { list, income, spent, left: income - spent, dim, isCur, isPast, dayNow, daysLeft };
+  }
+
+  // ---------- render ----------
+  function render() {
+    const m = monthInfo();
+    const t = new Date();
+    $('today').textContent = dayLabel(t);
+    $('monthName').textContent = `${MONTHS[vm]} ${vy}`;
+    $('prevName').textContent = MONTHS[(vm + 11) % 12];
+    $('nextName').textContent = MONTHS[(vm + 1) % 12];
+    $('nextM').disabled = !m.isPast;   // no going into the future
+    $('sLeft').innerHTML = `${n(Math.abs(m.left))}<small>${m.left < 0 ? 'دينار زايد' : 'دينار'}</small>`;
+    $('sLeft').classList.toggle('neg', m.left < 0);
+    $('sIn').textContent = money(m.income);
+    $('sOut').textContent = money(m.spent);
+    const pct = m.income ? Math.min(100, m.spent / m.income * 100) : (m.spent ? 100 : 0);
+    $('prog').firstElementChild.style.width = pct + '%';
+    $('prog').classList.toggle('over', m.spent > m.income);
+    let hint = '';
+    if (!m.income && !m.spent) hint = m.isCur ? 'ابدأ بالفلوس اللي استلمتها هالشهر. احجي: استلمت 300 ألف' : '';
+    else if (!m.income) hint = 'ما مسجّل فلوس استلمتها هالشهر. احجي مثلاً: استلمت 300 ألف';
+    else if (m.isCur && m.left > 0) hint = `حتى تكفيك لآخر الشهر، لا تعدّي ${money(m.left / m.daysLeft)} باليوم. باقي ${n(m.daysLeft)} يوم.`;
+    else if (m.left < 0) hint = `صرفت أكثر من اللي استلمته بـ ${money(-m.left)}.`;
+    else if (!m.isCur) hint = `وفّرت ${money(m.left)} بهالشهر، يعني ${n(m.left / m.income * 100)}% من فلوسك.`;
+    $('sHint').textContent = hint; $('sHint').hidden = !hint;
+    renderLog(m); renderStats(m); renderTable(m);
+  }
+
+  function catOptions(sel, type) {
+    const cats = type === 'in' ? [CAT.income] : P.CATS;
+    return cats.map(c => `<option value="${c.id}"${c.id === sel ? ' selected' : ''}>${c.name}</option>`).join('');
+  }
+
+  function renderLog(m) {
+    const box = $('tab-log');
+    if (!m.list.length) { box.innerHTML = '<p class="empty">ما مسجّل شي بهالشهر.</p>'; return; }
+    const groups = new Map();
+    for (const e of m.list) { const k = dayKey(e.ts); if (!groups.has(k)) groups.set(k, []); groups.get(k).push(e); }
+    let html = '';
+    for (const [, items] of groups) {
+      const out = items.filter(e => e.type === 'out').reduce((s, e) => s + e.amount, 0);
+      html += `<div class="day"><div class="dayhead"><span>${dayLabel(new Date(items[0].ts))}</span><span class="num">${out ? money(out) : ''}</span></div>`;
+      for (const e of items) {
+        const c = CAT[e.cat] || CAT.other;
+        html += `<div class="row" data-id="${e.id}" style="--c:${col(e.cat)}">
+          <div class="what"><b><i class="sw"></i>${esc(e.note || (e.type === 'in' ? 'استلمت فلوس' : c.name))}</b>${e.type === 'in' ? '' : `<select aria-label="الصنف" data-act="cat">${catOptions(e.cat, e.type)}</select>`}</div>
+          <button class="amt num ${e.type}" data-act="amt" aria-label="عدّل المبلغ">${n(e.amount)}</button>
+          <button class="del" data-act="del" aria-label="احذف">×</button></div>`;
+      }
+      html += '</div>';
+    }
+    box.innerHTML = html;
+  }
+
+  function renderStats(m) {
+    const box = $('tab-stats');
+    const outs = m.list.filter(e => e.type === 'out');
+    if (!outs.length) { box.innerHTML = '<p class="empty">الإحصائيات تطلع بعد ما تسجّل مصاريف.</p>'; return; }
+    const byCat = {};
+    for (const e of outs) byCat[e.cat] = (byCat[e.cat] || 0) + e.amount;
+    const cats = Object.entries(byCat).sort((a, b) => b[1] - a[1]);
+    const max = cats[0][1];
+    const catHtml = cats.map(([id, v]) => {
+      const c = CAT[id] || CAT.other;
+      const count = outs.filter(e => e.cat === id).length;
+      const ofInc = m.income ? ` · ${n1(v / m.income * 100)}% من فلوسك` : '';
+      return `<div class="cat" style="--c:${col(id)}"><div class="t"><span><i class="sw"></i>${c.name}<small>${n(count)} مرة</small></span><b class="num">${money(v)}</b></div>
+        <div class="bar"><i style="width:${v / max * 100}%"></i></div><div class="sub">${n(v / m.spent * 100)}% من مصروفك${ofInc}</div></div>`;
+    }).join('');
+    const perDay = new Array(m.dim).fill(0);
+    for (const e of outs) perDay[new Date(e.ts).getDate() - 1] += e.amount;
+    const allowed = m.income ? m.income / m.dim : 0;
+    const top = Math.max(...perDay, allowed) || 1;
+    let bars = perDay.map((v, i) => `<div class="d${allowed && v > allowed ? ' over' : ''}" style="height:${v / top * 100}%" title="${n(i + 1)}: ${money(v)}"></div>`).join('');
+    if (allowed) bars += `<div class="limit" style="bottom:${allowed / top * 100}%"></div>`;
+    box.innerHTML = `
+      <div class="block tipsbox"><h2 class="serif">شنو لازم تعرف</h2><ol class="tips">${tips(m, outs, cats, perDay, allowed).map(t => `<li>${t}</li>`).join('')}</ol></div>
+      <div class="block"><h2 class="serif">وين راحت فلوسك</h2>${catHtml}</div>
+      <div class="block"><h2 class="serif">كل يوم شكد صرفت</h2><div class="days" role="img" aria-label="مصروف كل يوم">${bars}</div>
+        <div class="daylbl"><span>${n(1)}</span><span>${n(Math.ceil(m.dim / 2))}</span><span>${n(m.dim)}</span></div>
+        ${allowed ? `<div class="legend">الخط المتقطع هو ${money(allowed)}، اللي يطلع باليوم لو توزع فلوسك على الشهر بالتساوي. العمود الأحمر يعني عديته.</div>` : ''}</div>`;
+  }
+
+  function tips(m, outs, cats, perDay, allowed) {
+    const t = [];
+    const daysSoFar = Math.max(1, m.dayNow || m.dim);
+    const avg = m.spent / daysSoFar;
+    t.push(`بالمعدل تصرف <b>${money(avg)}</b> باليوم.`);
+    if (m.income && m.isCur) {
+      const proj = avg * m.dim;
+      if (proj > m.income) {
+        const runOut = Math.min(m.dim, Math.max(1, Math.floor(m.income / avg)));
+        t.push(`إذا تبقى على هالحال، فلوسك تخلص حوالي يوم <b>${n(runOut)}</b> بالشهر. حتى تكمّل، صرفك لازم ينزل لـ <b>${money(Math.max(0, m.left) / m.daysLeft)}</b> باليوم.`);
+      } else {
+        t.push(`إذا تبقى على هالحال، يبقالك تقريباً <b>${money(m.income - proj)}</b> بآخر الشهر.`);
+      }
+    }
+    const [topId, topV] = cats[0];
+    if (topId !== 'other') {
+      const c = CAT[topId];
+      t.push(`أكثر شي تصرف عليه هو <b>${c.name}</b>، ${n(topV / m.spent * 100)}% من مصروفك. لو تقلله الخمس توفّر <b>${money(topV * 0.2)}</b>.`);
+    }
+    const smoke = cats.find(c => c[0] === 'smoke');
+    if (smoke) t.push(`الجكاير لحد هسه <b>${money(smoke[1])}</b>. على هالحساب تطلع بالسنة حوالي <b>${short(smoke[1] / daysSoFar * 365)}</b>.`);
+    const small = outs.filter(e => e.amount <= 3000);
+    if (small.length >= 5) {
+      t.push(`عندك ${n(small.length)} مصروف صغير (3 آلاف أو أقل) صاروا سوه <b>${money(small.reduce((a, e) => a + e.amount, 0))}</b>. هذني اللي يخلصون الراتب وما تحس بيهم.`);
+    }
+    if (allowed) {
+      const bad = perDay.filter((v, i) => v > allowed * 2 && (!m.isCur || i < m.dayNow)).length;
+      if (bad) t.push(`${n(bad)} يوم صرفت بيه أكثر من ضعف حصتك اليومية.`);
+      t.push(`أول ما تستلم، شيل <b>${money(m.income * 0.1)}</b> على جنب واعتبرها مو موجودة.`);
+    } else {
+      t.push('سجّل الفلوس اللي تستلمها حتى أحسبلك حصتك اليومية.');
+    }
+    return t;
+  }
+
+  function renderTable(m) {
+    const box = $('tab-table');
+    if (!m.list.length) { box.innerHTML = '<p class="empty">ما مسجّل شي بهالشهر.</p>'; return; }
+    const rows = m.list.slice().sort((a, b) => a.ts - b.ts).map(e => {
+      const d = new Date(e.ts);
+      return `<tr><td class="num">${n(d.getDate())} ${MONTHS[d.getMonth()]}</td><td>${esc(e.note || '')}</td><td style="--c:${col(e.cat)}"><i class="sw"></i>${(CAT[e.cat] || CAT.other).name}</td>
+        <td class="n" style="color:${e.type === 'in' ? 'var(--green)' : 'inherit'}">${n(e.amount)}</td></tr>`;
+    }).join('');
+    box.innerHTML = `<div class="tablewrap"><table><thead><tr><th>اليوم</th><th>شنو</th><th>الصنف</th><th class="n">المبلغ</th></tr></thead>
+      <tbody>${rows}</tbody><tfoot><tr><th colspan="3">مجموع المصروف</th><th class="n">${n(m.spent)}</th></tr></tfoot></table></div>`;
+  }
+
+  // ---------- list actions ----------
+  $('tab-log').addEventListener('click', e => {
+    const btn = e.target.closest('button[data-act]'); if (!btn) return;
+    const id = btn.closest('.row').dataset.id; const item = entries.find(x => x.id === id); if (!item) return;
+    if (btn.dataset.act === 'del') {
+      const idx = entries.indexOf(item); entries.splice(idx, 1); save(); render();
+      toast('انحذف ' + short(item.amount), () => { entries.splice(idx, 0, item); save(); render(); });
+    } else if (btn.dataset.act === 'amt') {
+      const v = prompt('المبلغ الصحيح بالدينار:', item.amount);
+      if (v == null) return;
+      const k = parseInt(String(v).replace(/[٠-٩]/g, d => '٠١٢٣٤٥٦٧٨٩'.indexOf(d)).replace(/\D/g, ''), 10);
+      if (k > 0) { item.amount = k; save(); render(); }
+    }
+  });
+  $('tab-log').addEventListener('change', e => {
+    if (e.target.dataset.act !== 'cat') return;
+    const item = entries.find(x => x.id === e.target.closest('.row').dataset.id);
+    if (item) { item.cat = e.target.value; save(); render(); }
+  });
+
+  document.querySelectorAll('.tabs button').forEach(b => b.onclick = () => {
+    document.querySelectorAll('.tabs button').forEach(x => x.setAttribute('aria-selected', x === b));
+    for (const t of ['log', 'stats', 'table']) $('tab-' + t).hidden = t !== b.dataset.tab;
+  });
+
+  // ---------- toast ----------
+  let toastTimer;
+  function toast(msg, undo) {
+    $('toastMsg').textContent = msg;
+    $('undoBtn').hidden = !undo;
+    $('undoBtn').onclick = () => { undo && undo(); $('toast').classList.remove('show'); };
+    $('toast').classList.add('show');
+    clearTimeout(toastTimer);
+    toastTimer = setTimeout(() => $('toast').classList.remove('show'), 5000);
+  }
+
+  // ---------- adding ----------
+  function handleText(text) {
+    const found = P.parse(text, new Date());
+    if (!found.length) { $('status').textContent = 'ما لكيت مبلغ بالجملة. جرّب: صرفت الفين كراج'; return false; }
+    const added = found.map(f => Object.assign({ id: uid(), raw: text }, f));
+    entries.push(...added); save();
+    const d = new Date(added[0].ts); vy = d.getFullYear(); vm = d.getMonth();
+    render();
+    $('status').textContent = 'انسجل ✓'; $('status').classList.add('ok'); setTimeout(() => $('status').classList.remove('ok'), 2500);
+    const msg = added.map(e => `${e.type === 'in' ? 'استلمت ' : ''}${short(e.amount)} ${e.note || (CAT[e.cat] || CAT.other).name}`).join('، ');
+    toast(msg, () => { const ids = new Set(added.map(a => a.id)); entries = entries.filter(x => !ids.has(x.id)); save(); render(); });
+    return true;
+  }
+
+  $('typeForm').onsubmit = e => {
+    e.preventDefault();
+    const v = $('typeIn').value.trim(); if (!v) return;
+    $('heard').textContent = v;
+    if (handleText(v)) $('typeIn').value = '';
+  };
+
+  // ---------- voice ----------
+  const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
+  let rec = null;
+  if (!SR) {
+    $('status').textContent = 'هالمتصفح ما يدعم الصوت. استعمل مايك الكيبورد واكتب جوّه.';
+    $('mic').disabled = true;
+  }
+  const idle = 'اضغط واحجي، مثل: صرفت الفين كراج';
+  $('mic').onclick = () => {
+    if (rec) { rec.stop(); return; }
+    rec = new SR();
+    rec.lang = 'ar-IQ'; rec.interimResults = true; rec.maxAlternatives = 3; rec.continuous = false;
+    let finalText = '';
+    rec.onstart = () => { $('mic').classList.add('on'); $('status').textContent = 'دا أسمعك…'; $('heard').textContent = ''; };
+    rec.onresult = ev => {
+      let interim = '';
+      for (let i = ev.resultIndex; i < ev.results.length; i++) {
+        const r = ev.results[i];
+        if (r.isFinal) {
+          let best = r[0].transcript;
+          for (let a = 0; a < r.length; a++) if (P.parse(r[a].transcript).length) { best = r[a].transcript; break; }
+          finalText += ' ' + best;
+        } else interim += r[0].transcript;
+      }
+      $('heard').textContent = (finalText + ' ' + interim).trim();
+    };
+    rec.onerror = ev => {
+      const msgs = { 'not-allowed': 'لازم تسمح للمايك من إعدادات المتصفح.', 'service-not-allowed': 'لازم تسمح للمايك من إعدادات المتصفح.',
+        'no-speech': 'ما سمعت شي، عيدها.', 'network': 'الصوت يحتاج انترنت.', 'audio-capture': 'ما لكيت مايك.' };
+      $('status').textContent = msgs[ev.error] || 'صار خلل بالصوت، عيدها أو اكتب.';
+    };
+    rec.onend = () => {
+      $('mic').classList.remove('on'); rec = null;
+      const t = finalText.trim();
+      if (t) handleText(t);
+      else if ($('status').textContent === 'دا أسمعك…') $('status').textContent = idle;
+    };
+    try { rec.start(); } catch { rec = null; }
+  };
+
+  // ---------- export / wipe ----------
+  $('exportBtn').onclick = () => {
+    const m = monthInfo();
+    const lines = [['التاريخ', 'النوع', 'الصنف', 'التفاصيل', 'المبلغ'].join(',')];
+    for (const e of m.list.slice().sort((a, b) => a.ts - b.ts)) {
+      const d = new Date(e.ts);
+      lines.push([`${d.getFullYear()}-${d.getMonth() + 1}-${d.getDate()}`, e.type === 'in' ? 'وارد' : 'مصروف',
+        (CAT[e.cat] || CAT.other).name, '"' + (e.note || '').replace(/"/g, '""') + '"', e.amount].join(','));
+    }
+    const blob = new Blob(['﻿' + lines.join('\n')], { type: 'text/csv;charset=utf-8' });
+    const a = document.createElement('a'); a.href = URL.createObjectURL(blob);
+    a.download = `masareef-${vy}-${String(vm + 1).padStart(2, '0')}.csv`; a.click();
+    setTimeout(() => URL.revokeObjectURL(a.href), 1000);
+  };
+  $('wipeBtn').onclick = () => {
+    if (confirm('أكيد تمسح كل المصاريف؟ ما ترجع.')) { entries = []; save(); render(); }
+  };
+
+  // keep "today" right if the page stays open past midnight
+  document.addEventListener('visibilitychange', () => { if (!document.hidden) render(); });
+  render();
+})();
+</script>
+</body>
+</html>
