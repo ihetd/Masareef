@@ -144,6 +144,9 @@
   td.n, th.n { text-align: left; font-variant-numeric: tabular-nums; white-space: nowrap; }
 
   .foot { display: flex; flex-wrap: wrap; gap: 10px 20px; margin-top: 34px; font-size: 14px; }
+  .miclog { margin-top: 18px; font-size: 13px; color: var(--muted); }
+  .miclog summary { cursor: pointer; }
+  .miclog pre { white-space: pre-wrap; font-size: 11px; background: var(--faint); padding: 8px; max-height: 240px; overflow: auto; }
   .foot button { color: var(--muted); text-decoration: underline; text-underline-offset: 3px; }
 
   .toast { position: fixed; left: 50%; bottom: calc(env(safe-area-inset-bottom) + 16px); transform: translate(-50%, 160%);
@@ -208,6 +211,8 @@
     <input type="file" id="restoreIn" accept=".json,application/json" hidden>
     <button id="wipeBtn">امسح كلشي</button>
   </div>
+  <details class="miclog"><summary>مشكلة بالصوت؟</summary>
+    <p>إذا المايك ما اشتغل، صوّر هالشاشة ودزها.</p><pre id="micLog" dir="ltr"></pre></details>
 </main>
 
 <div class="toast" id="toast" role="status"><span id="toastMsg"></span><button id="undoBtn">تراجع</button></div>
@@ -454,17 +459,28 @@
 
   // ---------- voice ----------
   const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
-  let rec = null;
   if (!SR) {
     $('status').textContent = 'هالمتصفح ما يدعم الصوت. استعمل مايك الكيبورد واكتب جوّه.';
     $('mic').disabled = true;
   }
   const idle = 'اضغط واحجي، مثل: صرفت الفين كراج';
-  const LISTEN = 'دا أسمعك… اضغط مرة ثانية من تخلّص';
-  let stopNow = null;
+  const LISTEN = 'دا أسمعك… احجي';
+  const WAIT = 'لحظة…';
+  const isIOS = /iP(hone|ad|od)/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1) || location.hash === '#ios-test';
+  const standalone = matchMedia('(display-mode: standalone)').matches || navigator.standalone === true;
 
-  // Rebuild the whole sentence from every result each time. Safari (iPhone) often sends the
-  // same words again in a later result, so appending made "30" + "30 300 الف" glue together.
+  // small event log the user can open ("مشكلة بالصوت؟") and screenshot if the mic misbehaves
+  const vlog = [];
+  function L(msg) {
+    const d = new Date();
+    vlog.push(`${String(d.getMinutes()).padStart(2, '0')}:${String(d.getSeconds()).padStart(2, '0')} ${msg}`);
+    if (vlog.length > 40) vlog.shift();
+    $('micLog').textContent = `${isIOS ? 'iPhone' : 'other'} · ${standalone ? 'app' : 'browser'} · SR=${!!SR}\n` + vlog.join('\n');
+  }
+  L('ready');
+
+  // Rebuild the whole sentence from every result each time. Safari often repeats earlier words
+  // in a later result, so appending glued "30" + "30 300 الف" together.
   function collect(results) {
     const parts = [];
     for (const r of results) {
@@ -478,48 +494,82 @@
     return parts.join(' ');
   }
 
-  // Every session ends through finish(), exactly once. Safari sometimes never fires "end",
-  // which used to leave the mic stuck after the first use, so timers force the ending too.
-  function listen() {
+  // iPhone Safari breaks the NEXT recording if we cut the current one with stop()/abort(),
+  // or start a new one before the old one has really ended. So on iPhone we never cut it:
+  // we just stop listening to it and let it end by itself, and wait a moment before the next start.
+  let session = null;      // what the user sees as "recording"
+  let alive = null;        // the last recognizer that has not fired "end" yet
+  let lastEnd = 0;
+
+  function finish(s, why) {
+    if (s.done) return;
+    s.done = true;
+    clearTimeout(s.quiet); clearTimeout(s.hard); clearTimeout(s.watch);
+    if (session === s) session = null;
+    $('mic').classList.remove('on');
+    L(`finish (${why}) "${s.text}"`);
+    if (!isIOS && s.r) { try { s.r.stop(); } catch {} }
+    const t = s.text.trim();
+    if (t) handleText(t);
+    else if ([LISTEN, WAIT].includes($('status').textContent)) $('status').textContent = why === 'quiet' || why === 'end' ? 'ما سمعت شي، اضغط وعيدها.' : idle;
+  }
+
+  function begin(s, attempt) {
+    if (s.done) return;
     const r = new SR();
+    s.r = r; alive = r;
     r.lang = 'ar-IQ'; r.interimResults = true; r.maxAlternatives = 3; r.continuous = false;
-    let text = '', done = false, silence = 0, hard = 0;
-    const finish = () => {
-      if (done) return; done = true;
-      clearTimeout(silence); clearTimeout(hard);
-      try { r.abort(); } catch {}
-      rec = null; stopNow = null;
-      $('mic').classList.remove('on');
-      const t = text.trim();
-      if (t) handleText(t);
-      else if ($('status').textContent === LISTEN) $('status').textContent = idle;
-    };
-    const softStop = () => { try { r.stop(); } catch {} setTimeout(finish, 900); };
-    r.onstart = () => { $('mic').classList.add('on'); $('status').textContent = LISTEN; $('status').classList.remove('ok'); $('heard').textContent = ''; };
+    let started = false;
+    r.onstart = () => { started = true; L('onstart'); if (!s.done) $('status').textContent = LISTEN; };
     r.onresult = ev => {
-      text = collect(ev.results);
-      $('heard').textContent = text;
-      clearTimeout(silence);
-      silence = setTimeout(softStop, 2200);           // stop by itself after ~2s of quiet
+      if (s.done) return;
+      s.text = collect(ev.results);
+      $('heard').textContent = s.text;
+      clearTimeout(s.quiet);
+      const fin = ev.results[ev.results.length - 1].isFinal;
+      s.quiet = setTimeout(() => finish(s, fin ? 'final' : 'quiet'), fin ? 500 : 1800);
     };
     r.onerror = ev => {
-      if (ev.error === 'aborted') return;
-      const msgs = { 'not-allowed': 'لازم تسمح للمايك من إعدادات المتصفح.', 'service-not-allowed': 'لازم تسمح للمايك (وبالآيفون شغّل Siri).',
-        'no-speech': 'ما سمعت شي، عيدها.', 'network': 'الصوت يحتاج انترنت.', 'audio-capture': 'ما لكيت مايك.' };
-      $('status').textContent = msgs[ev.error] || 'صار خلل بالصوت، عيدها أو اكتب.';
-      finish();
+      L('error ' + ev.error);
+      if (s.done || ev.error === 'aborted') return;
+      if (ev.error === 'no-speech') { finish(s, 'no-speech'); $('status').textContent = 'ما سمعت شي، اضغط وعيدها.'; return; }
+      const msgs = { 'not-allowed': 'المايك مسدود. اسمحله من الإعدادات ← Safari ← المايكروفون.',
+        'service-not-allowed': standalone ? 'الصوت ما يشتغل من الأيقونة بهالآيفون. افتح الموقع من Safari، أو استعمل مايك الكيبورد.' : 'لازم تشغّل Siri والإملاء من الإعدادات.',
+        'network': 'الصوت يحتاج انترنت.', 'audio-capture': 'ما لكيت مايك.' };
+      finish(s, 'error');
+      $('status').textContent = msgs[ev.error] || 'صار خلل بالصوت، اضغط وعيدها.';
     };
-    r.onend = finish;
-    hard = setTimeout(softStop, 15000);              // never listen forever
-    stopNow = softStop;
-    rec = r;
-    try { r.start(); } catch { finish(); $('status').textContent = 'ما اشتغل المايك، اضغط مرة ثانية.'; }
+    r.onend = () => {
+      L('onend');
+      if (alive === r) { alive = null; lastEnd = Date.now(); }
+      if (!s.done) finish(s, 'end');
+    };
+    try { r.start(); L('start #' + attempt); }
+    catch (e) { L('start threw ' + e.name); retry(); return; }
+    // iPhone sometimes accepts start() and then does nothing at all: try a fresh recognizer
+    s.watch = setTimeout(() => { if (!started && !s.done) { L('no onstart'); retry(); } }, 1800);
+    function retry() {
+      if (s.done) return;
+      if (alive === r) alive = null;
+      if (attempt < 2) setTimeout(() => begin(s, attempt + 1), 500 * (attempt + 1));
+      else { finish(s, 'gave up'); $('status').textContent = 'المايك ما اشتغل. اضغط مرة ثانية، أو استعمل مايك الكيبورد.'; }
+    }
   }
 
   $('mic').onclick = () => {
     if (!SR) return;
-    if (rec && stopNow) { stopNow(); return; }
-    listen();
+    if (session) { finish(session, 'tap'); return; }     // second tap = "I finished talking"
+    const s = { text: '', done: false };
+    session = s;
+    $('mic').classList.add('on');
+    $('status').classList.remove('ok');
+    $('status').textContent = WAIT;
+    $('heard').textContent = '';
+    s.hard = setTimeout(() => finish(s, 'timeout'), 15000);
+    // give the previous recording time to really close before starting again (iPhone)
+    const wait = alive ? 900 : Math.max(0, 600 - (Date.now() - lastEnd));
+    if (isIOS && wait > 0) { L('wait ' + wait); setTimeout(() => begin(s, 0), wait); }
+    else begin(s, 0);
   };
 
   // ---------- night / day ----------
