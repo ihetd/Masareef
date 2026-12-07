@@ -474,7 +474,7 @@
     const d = new Date();
     vlog.push(`${String(d.getMinutes()).padStart(2, '0')}:${String(d.getSeconds()).padStart(2, '0')} ${msg}`);
     if (vlog.length > 40) vlog.shift();
-    $('micLog').textContent = `${isIOS ? 'iPhone' : 'other'} · ${standalone ? 'app' : 'browser'} · SR=${!!SR}\n` + vlog.join('\n');
+    $('micLog').textContent = `${isIOS ? 'iPhone' : 'other'} · ${standalone ? 'app' : 'browser'} · SR=${!!SR} · mode=${localStorage.getItem('masareef.mic') || 'auto'}\n${navigator.userAgent.slice(0, 110)}\n` + vlog.join('\n');
   }
   L('ready');
 
@@ -598,7 +598,14 @@
     const v = $('typeIn').value.trim();
     $('heard').textContent = v;
     // save once the dictated words stop changing for a moment and there is an amount in them
-    if (v && P.parse(v).length) dictTimer = setTimeout(() => { L('dictation save "' + v + '"'); $('typeForm').requestSubmit(); }, 2200);
+    if (v && P.parse(v).length) dictTimer = setTimeout(() => {
+      // Close the keyboard BEFORE touching the box: changing the text while iPhone dictation
+      // is still running breaks every dictation after it. Next entry = tap the mic again.
+      L('dictation save "' + v + '"');
+      stopDictation();
+      $('typeIn').blur();
+      setTimeout(() => { $('typeIn').value = ''; handleText(v); $('heard').textContent = v; }, 150);
+    }, 2000);
   });
   $('typeIn').addEventListener('blur', () => {
     if (!dictating) return;
