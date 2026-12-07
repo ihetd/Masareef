@@ -13,6 +13,10 @@
   })();
 </script>
 <meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="apple-touch-icon" href="icons/icon-180.png">
+<link rel="icon" type="image/png" sizes="32x32" href="icons/icon-32.png">
 <meta name="apple-mobile-web-app-title" content="مصاريفي">
 <title>مصاريفي</title>
 <link rel="preload" href="fonts/thmanyahsans-Regular.otf" as="font" type="font/otf" crossorigin>
@@ -139,7 +143,7 @@
   tfoot th { border-bottom: 0; font-weight: 700; background: var(--yellow); color: #17140f; }
   td.n, th.n { text-align: left; font-variant-numeric: tabular-nums; white-space: nowrap; }
 
-  .foot { display: flex; gap: 20px; margin-top: 34px; font-size: 14px; }
+  .foot { display: flex; flex-wrap: wrap; gap: 10px 20px; margin-top: 34px; font-size: 14px; }
   .foot button { color: var(--muted); text-decoration: underline; text-underline-offset: 3px; }
 
   .toast { position: fixed; left: 50%; bottom: calc(env(safe-area-inset-bottom) + 16px); transform: translate(-50%, 160%);
@@ -199,6 +203,9 @@
 
   <div class="foot">
     <button id="exportBtn">نزّل الشهر كملف إكسل</button>
+    <button id="backupBtn">نسخة احتياطية</button>
+    <button id="restoreBtn">رجّع نسخة</button>
+    <input type="file" id="restoreIn" accept=".json,application/json" hidden>
     <button id="wipeBtn">امسح كلشي</button>
   </div>
 </main>
@@ -278,6 +285,7 @@
     if (!m.income && !m.spent) hint = m.isCur ? 'ابدأ بالفلوس اللي استلمتها هالشهر. احجي: استلمت 300 ألف' : '';
     else if (!m.income) hint = 'ما مسجّل فلوس استلمتها هالشهر. احجي مثلاً: استلمت 300 ألف';
     else if (m.isCur && m.left > 0) hint = `حتى تكفيك لآخر الشهر، لا تعدّي ${money(m.left / m.daysLeft)} باليوم. باقي ${n(m.daysLeft)} يوم.`;
+    else if (m.left === 0) hint = 'خلصت فلوس هالشهر بالضبط.';
     else if (m.left < 0) hint = `صرفت أكثر من اللي استلمته بـ ${money(-m.left)}.`;
     else if (!m.isCur) hint = `وفّرت ${money(m.left)} بهالشهر، يعني ${n(m.left / m.income * 100)}% من فلوسك.`;
     $('sHint').textContent = hint; $('sHint').hidden = !hint;
@@ -394,10 +402,11 @@
       const idx = entries.indexOf(item); entries.splice(idx, 1); save(); render();
       toast('انحذف ' + short(item.amount), () => { entries.splice(idx, 0, item); save(); render(); });
     } else if (btn.dataset.act === 'amt') {
-      const v = prompt('المبلغ الصحيح بالدينار:', item.amount);
+      const v = prompt('المبلغ الصحيح (مثل 5000 أو 5 الاف):', item.amount);
       if (v == null) return;
-      const k = parseInt(String(v).replace(/[٠-٩]/g, d => '٠١٢٣٤٥٦٧٨٩'.indexOf(d)).replace(/\D/g, ''), 10);
-      if (k > 0) { item.amount = k; save(); render(); }
+      const got = P.parse('صرفت ' + v);
+      if (got.length && got[0].amount > 0) { item.amount = got[0].amount; save(); render(); }
+      else toast('ما فهمت المبلغ، اكتبه مثل: 5000 أو 5 الاف');
     }
   });
   $('tab-log').addEventListener('change', e => {
@@ -536,17 +545,54 @@
       lines.push([`${d.getFullYear()}-${d.getMonth() + 1}-${d.getDate()}`, e.type === 'in' ? 'وارد' : 'مصروف',
         (CAT[e.cat] || CAT.other).name, '"' + (e.note || '').replace(/"/g, '""') + '"', e.amount].join(','));
     }
-    const blob = new Blob(['﻿' + lines.join('\n')], { type: 'text/csv;charset=utf-8' });
-    const a = document.createElement('a'); a.href = URL.createObjectURL(blob);
-    a.download = `masareef-${vy}-${String(vm + 1).padStart(2, '0')}.csv`; a.click();
+    giveFile('\ufeff' + lines.join('\n'), `masareef-${vy}-${String(vm + 1).padStart(2, '0')}.csv`, 'text/csv');
+  };
+  // iPhone home-screen app: a plain download opens a dead-end preview, so share the file instead
+  function giveFile(content, name, type) {
+    const file = new File([content], name, { type });
+    if (navigator.canShare && navigator.canShare({ files: [file] })) {
+      navigator.share({ files: [file] }).catch(() => {});
+      return;
+    }
+    const a = document.createElement('a'); a.href = URL.createObjectURL(file); a.download = name; a.click();
     setTimeout(() => URL.revokeObjectURL(a.href), 1000);
+  }
+
+  // ---------- backup / restore ----------
+  // On iPhone, Safari and the home-screen app keep separate data, and clearing Safari wipes it.
+  // A backup file lets the user move everything over or get it back.
+  $('backupBtn').onclick = () => {
+    const d = new Date();
+    giveFile(JSON.stringify({ app: 'masareef', v: 1, entries }), `masareef-backup-${d.getFullYear()}-${d.getMonth() + 1}-${d.getDate()}.json`, 'application/json');
+  };
+  $('restoreBtn').onclick = () => $('restoreIn').click();
+  $('restoreIn').onchange = async e => {
+    const f = e.target.files[0]; e.target.value = '';
+    if (!f) return;
+    try {
+      const data = JSON.parse(await f.text());
+      const list = Array.isArray(data) ? data : data.entries;
+      if (!Array.isArray(list)) throw 0;
+      const have = new Set(entries.map(x => x.id));
+      const fresh = list.filter(x => x && x.id && !have.has(x.id) && (x.type === 'in' || x.type === 'out') && x.amount > 0 && x.ts);
+      entries.push(...fresh); save(); goToday(); render();
+      toast(fresh.length ? `رجعت ${n(fresh.length)} عملية` : 'كلشي بالملف موجود أصلاً');
+    } catch { toast('هذا مو ملف نسخة احتياطية من مصاريفي'); }
   };
   $('wipeBtn').onclick = () => {
     if (confirm('أكيد تمسح كل المصاريف؟ ما ترجع.')) { entries = []; save(); render(); }
   };
 
   // keep "today" right if the page stays open past midnight
-  document.addEventListener('visibilitychange', () => { if (!document.hidden) render(); });
+  let lastDay = dayKey(Date.now());
+  document.addEventListener('visibilitychange', () => {
+    if (document.hidden) return;
+    const k = dayKey(Date.now());
+    if (k !== lastDay) { lastDay = k; goToday(); }
+    render();
+  });
+  if (navigator.storage && navigator.storage.persist) navigator.storage.persist().catch(() => {});
+  if ('serviceWorker' in navigator && location.protocol === 'https:') navigator.serviceWorker.register('sw.js').catch(() => {});
   render();
 })();
 </script>

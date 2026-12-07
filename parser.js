@@ -74,7 +74,7 @@
     return null;
   }
 
-  function evalPhrase(items) {
+  function evalPhrase(items, exact) {
     let total = 0, cur = 0, lastScale = 0, hasScale = false, hasNum = false, big = false;
     for (const it of items) {
       if (it.kind === 'num') {
@@ -93,7 +93,7 @@
     }
     total += cur;
     if (!hasNum && !hasScale) return null;                        // "نص" alone is not money
-    if (!hasScale && total < 1000) total *= 1000;                  // Iraqi: "بخمسة" = 5000
+    if (!hasScale && total < 1000 && !exact) total *= 1000;        // Iraqi: "بخمسة" = 5000, but "250 دينار" stays 250
     total = Math.round(total);
     if (!(total > 0)) return null;
     return { value: total, strong: hasScale || big };
@@ -105,7 +105,8 @@
     let cur = null, pendingB = -9, joined = false;
     const close = () => {
       if (!cur) return;
-      const ev = evalPhrase(cur.items);
+      const exact = /^(دينار|دنانير)$/.test(nt[cur.end + 1] || '');
+      const ev = evalPhrase(cur.items, exact);
       if (ev) out.push({ start: cur.start, end: cur.end, b: cur.b, value: ev.value, strong: ev.strong || cur.b });
       cur = null;
     };
@@ -183,7 +184,7 @@
   function categorize(nt) {
     // first matching word wins; earlier categories break ties
     for (const w of nt) {
-      if (w === '|' || numTok(w)) continue;
+      if (w === '|' || numTok(w) || NOTE_SKIP.has(w)) continue;   // "دينار" must not match "دين"
       const vs = variants(w);
       for (const c of CATS) {
         for (const k of c.nkw) {
