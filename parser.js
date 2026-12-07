@@ -61,15 +61,15 @@
   const FRACS = nmap({ 'نص': 0.5, 'نصف': 0.5, 'ربع': 0.25 });
 
   function numTok(w) {
-    const c = [[w, false]];
-    if (w.length > 1 && w[0] === 'و') c.push([w.slice(1), false]);
-    if (w.length > 1 && w[0] === 'ب') c.push([w.slice(1), true]);
-    if (w.length > 2 && w.startsWith('وب')) c.push([w.slice(2), true]);
-    for (const [x, b] of c) {
-      if (/^\d+(\.\d+)?$/.test(x)) return { kind: 'num', v: parseFloat(x), b };
-      if (x in UNITS) return { kind: 'num', v: UNITS[x], b };
-      if (x in SCALES) return { kind: 'scale', v: SCALES[x][0], mult: SCALES[x][1], b };
-      if (x in FRACS) return { kind: 'frac', v: FRACS[x], b };
+    const c = [[w, false, false]];
+    if (w.length > 1 && w[0] === 'و') c.push([w.slice(1), false, true]);
+    if (w.length > 1 && w[0] === 'ب') c.push([w.slice(1), true, false]);
+    if (w.length > 2 && w.startsWith('وب')) c.push([w.slice(2), true, true]);
+    for (const [x, b, vav] of c) {
+      if (/^\d+(\.\d+)?$/.test(x)) return { kind: 'num', v: parseFloat(x), b, vav };
+      if (x in UNITS) return { kind: 'num', v: UNITS[x], b, vav };
+      if (x in SCALES) return { kind: 'scale', v: SCALES[x][0], mult: SCALES[x][1], b, vav };
+      if (x in FRACS) return { kind: 'frac', v: FRACS[x], b, vav };
     }
     return null;
   }
@@ -102,7 +102,7 @@
   // tokens: normalised words. Returns phrases {start,end,b,value,strong}
   function findPhrases(nt) {
     const out = [];
-    let cur = null, pendingB = -9;
+    let cur = null, pendingB = -9, joined = false;
     const close = () => {
       if (!cur) return;
       const ev = evalPhrase(cur.items);
@@ -112,8 +112,18 @@
     for (let i = 0; i < nt.length; i++) {
       const t = nt[i];
       if (t === 'ب') { close(); pendingB = i; continue; }
-      if (t === 'و' && cur && i + 1 < nt.length && numTok(nt[i + 1])) continue;
+      if (t === 'و' && cur && i + 1 < nt.length && numTok(nt[i + 1])) { joined = true; continue; }
       const n = t === '|' ? null : numTok(t);
+      // Two numbers side by side with no "و" are two separate amounts, not a sum:
+      // "30 300 الف" (a spoken correction) must not become 330,000.
+      // Exceptions: "ثلاث مية" (3 x 100) and anything joined by و ("مية وخمسين").
+      if (n && cur && n.kind === 'num') {
+        const last = cur.items[cur.items.length - 1];
+        const hundreds = n.v === 100 && last.kind === 'num' && last.v < 10;
+        if (last.kind === 'num' && !hundreds && !n.vav && !joined) close();
+        else if (n.b && !n.vav) close();
+      }
+      joined = false;
       if (n) {
         if (!cur) {
           const b = n.b || pendingB === i - 1;
@@ -136,7 +146,7 @@
     'سجل', 'سجلي', 'اكتب', 'اكتبلي', 'حطلي', 'سجللي']);
   const NOTE_SKIP = nset(['اليوم', 'هسه', 'هسة', 'هسع', 'يعني', 'اني', 'انا', 'امس', 'البارحة', 'البارح', 'اول', 'قبل',
     'على', 'عل', 'علي', 'دينار', 'دنانير', 'عراقي', 'بس', 'حقها', 'حقه', 'سعرها', 'سعره', 'بسعر', 'قيمتها',
-    'بيها', 'بيه', 'و', 'ب', 'من', 'ال', '|', 'شي', 'شغلة', 'الي', 'اللي']);
+    'بيها', 'بيه', 'و', 'ب', 'من', 'لا', 'قصدي', 'اقصد', 'ال', '|', 'شي', 'شغلة', 'الي', 'اللي']);
 
   function variants(w) {
     const out = [w];
@@ -239,6 +249,27 @@
     };
   }
 
+  // "30 الف لا 300 الف" / "الفين قصدي ثلاث تالاف": drop the amount said before the correction word.
+  const CORR = nset(['لا', 'لالا', 'اقصد', 'قصدي', 'عفوا', 'اسف', 'سوري', 'غلط', 'مو']);
+  function applyCorrections(ot, nt) {
+    for (let guard = 0; guard < 10; guard++) {
+      const ph = findPhrases(nt);
+      let changed = false;
+      for (let k = 0; k < nt.length && !changed; k++) {
+        if (!CORR.has(nt[k])) continue;
+        let j = k - 1;
+        while (j >= 0 && (nt[j] === '|' || CORR.has(nt[j]))) j--;
+        const p = ph.find(q => q.end === j);
+        if (!p || !ph.some(q => q.start > k)) continue;
+        let e = k;
+        while (e + 1 < nt.length && (CORR.has(nt[e + 1]) || nt[e + 1] === '|')) e++;
+        ot.splice(p.start, e - p.start + 1); nt.splice(p.start, e - p.start + 1);
+        changed = true;
+      }
+      if (!changed) return;
+    }
+  }
+
   function parse(text, now) {
     now = now || new Date();
     const p = pre(text);
@@ -246,6 +277,7 @@
     let ot = p.split(' '), nt = ot.map(normWord);
     // drop "اكله / اكلك ..." spoken at the very start (means "I tell it", not food)
     while (nt.length && (START_FILLERS.has(nt[0]) || nt[0] === 'اليوم' || nt[0] === '|')) { ot.shift(); nt.shift(); }
+    applyCorrections(ot, nt);
     const off = dayOffset(nt);
     const date = new Date(now.getFullYear(), now.getMonth(), now.getDate() + off,
       off ? 12 : now.getHours(), off ? 0 : now.getMinutes());

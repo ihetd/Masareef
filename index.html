@@ -439,36 +439,66 @@
     $('mic').disabled = true;
   }
   const idle = 'اضغط واحجي، مثل: صرفت الفين كراج';
-  $('mic').onclick = () => {
-    if (rec) { rec.stop(); return; }
-    rec = new SR();
-    rec.lang = 'ar-IQ'; rec.interimResults = true; rec.maxAlternatives = 3; rec.continuous = false;
-    let finalText = '';
-    rec.onstart = () => { $('mic').classList.add('on'); $('status').textContent = 'دا أسمعك…'; $('heard').textContent = ''; };
-    rec.onresult = ev => {
-      let interim = '';
-      for (let i = ev.resultIndex; i < ev.results.length; i++) {
-        const r = ev.results[i];
-        if (r.isFinal) {
-          let best = r[0].transcript;
-          for (let a = 0; a < r.length; a++) if (P.parse(r[a].transcript).length) { best = r[a].transcript; break; }
-          finalText += ' ' + best;
-        } else interim += r[0].transcript;
-      }
-      $('heard').textContent = (finalText + ' ' + interim).trim();
+  const LISTEN = 'دا أسمعك… اضغط مرة ثانية من تخلّص';
+  let stopNow = null;
+
+  // Rebuild the whole sentence from every result each time. Safari (iPhone) often sends the
+  // same words again in a later result, so appending made "30" + "30 300 الف" glue together.
+  function collect(results) {
+    const parts = [];
+    for (const r of results) {
+      let t = r[0].transcript;
+      for (let a = 0; a < r.length; a++) if (P.parse(r[a].transcript).length) { t = r[a].transcript; break; }
+      t = t.trim(); if (!t) continue;
+      const last = parts[parts.length - 1];
+      if (last && t.startsWith(last)) parts[parts.length - 1] = t;
+      else if (!(last && last.startsWith(t))) parts.push(t);
+    }
+    return parts.join(' ');
+  }
+
+  // Every session ends through finish(), exactly once. Safari sometimes never fires "end",
+  // which used to leave the mic stuck after the first use, so timers force the ending too.
+  function listen() {
+    const r = new SR();
+    r.lang = 'ar-IQ'; r.interimResults = true; r.maxAlternatives = 3; r.continuous = false;
+    let text = '', done = false, silence = 0, hard = 0;
+    const finish = () => {
+      if (done) return; done = true;
+      clearTimeout(silence); clearTimeout(hard);
+      try { r.abort(); } catch {}
+      rec = null; stopNow = null;
+      $('mic').classList.remove('on');
+      const t = text.trim();
+      if (t) handleText(t);
+      else if ($('status').textContent === LISTEN) $('status').textContent = idle;
     };
-    rec.onerror = ev => {
-      const msgs = { 'not-allowed': 'لازم تسمح للمايك من إعدادات المتصفح.', 'service-not-allowed': 'لازم تسمح للمايك من إعدادات المتصفح.',
+    const softStop = () => { try { r.stop(); } catch {} setTimeout(finish, 900); };
+    r.onstart = () => { $('mic').classList.add('on'); $('status').textContent = LISTEN; $('status').classList.remove('ok'); $('heard').textContent = ''; };
+    r.onresult = ev => {
+      text = collect(ev.results);
+      $('heard').textContent = text;
+      clearTimeout(silence);
+      silence = setTimeout(softStop, 2200);           // stop by itself after ~2s of quiet
+    };
+    r.onerror = ev => {
+      if (ev.error === 'aborted') return;
+      const msgs = { 'not-allowed': 'لازم تسمح للمايك من إعدادات المتصفح.', 'service-not-allowed': 'لازم تسمح للمايك (وبالآيفون شغّل Siri).',
         'no-speech': 'ما سمعت شي، عيدها.', 'network': 'الصوت يحتاج انترنت.', 'audio-capture': 'ما لكيت مايك.' };
       $('status').textContent = msgs[ev.error] || 'صار خلل بالصوت، عيدها أو اكتب.';
+      finish();
     };
-    rec.onend = () => {
-      $('mic').classList.remove('on'); rec = null;
-      const t = finalText.trim();
-      if (t) handleText(t);
-      else if ($('status').textContent === 'دا أسمعك…') $('status').textContent = idle;
-    };
-    try { rec.start(); } catch { rec = null; }
+    r.onend = finish;
+    hard = setTimeout(softStop, 15000);              // never listen forever
+    stopNow = softStop;
+    rec = r;
+    try { r.start(); } catch { finish(); $('status').textContent = 'ما اشتغل المايك، اضغط مرة ثانية.'; }
+  }
+
+  $('mic').onclick = () => {
+    if (!SR) return;
+    if (rec && stopNow) { stopNow(); return; }
+    listen();
   };
 
   // ---------- export / wipe ----------
