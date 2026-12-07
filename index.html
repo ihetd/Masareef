@@ -86,6 +86,8 @@
   .mic:disabled { opacity: .35; cursor: default; }
   .status { margin: 0; font-size: 15px; color: var(--muted); }
   .status.ok { color: var(--green); font-weight: 700; }
+  .micmode { font-size: 12px; color: var(--muted); text-decoration: underline dotted; text-underline-offset: 3px; margin-top: 2px; }
+  .typed.dictating { border-color: var(--orange); box-shadow: 0 0 0 3px color-mix(in srgb, var(--orange) 30%, transparent); }
   .heard { margin: 2px 0 0; font-size: 17px; min-height: 1.65em; }
   .typed { display: flex; border: 2px solid var(--ink); border-radius: 6px; margin-top: 8px; background: var(--paper); }
   .typed input { flex: 1; min-width: 0; border: 0; background: transparent; padding: 10px 12px; font-size: 17px; outline: none; }
@@ -187,6 +189,7 @@
     <div>
       <p class="status" id="status">اضغط واحجي، مثل: صرفت الفين كراج</p>
       <p class="heard" id="heard" aria-live="polite"></p>
+      <button type="button" class="micmode" id="micMode"></button>
     </div>
   </section>
   <form class="typed" id="typeForm">
@@ -459,10 +462,6 @@
 
   // ---------- voice ----------
   const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
-  if (!SR) {
-    $('status').textContent = 'هالمتصفح ما يدعم الصوت. استعمل مايك الكيبورد واكتب جوّه.';
-    $('mic').disabled = true;
-  }
   const idle = 'اضغط واحجي، مثل: صرفت الفين كراج';
   const LISTEN = 'دا أسمعك… احجي';
   const WAIT = 'لحظة…';
@@ -538,6 +537,10 @@
         'network': 'الصوت يحتاج انترنت.', 'audio-capture': 'ما لكيت مايك.' };
       finish(s, 'error');
       $('status').textContent = msgs[ev.error] || 'صار خلل بالصوت، اضغط وعيدها.';
+      if (ev.error === 'service-not-allowed' || ev.error === 'not-allowed') {
+        setMode('kbd');
+        $('status').textContent += ' حوّلتك لمايك الكيبورد، اضغط المايك مرة ثانية.';
+      }
     };
     r.onend = () => {
       L('onend');
@@ -552,12 +555,60 @@
       if (s.done) return;
       if (alive === r) alive = null;
       if (attempt < 2) setTimeout(() => begin(s, attempt + 1), 500 * (attempt + 1));
-      else { finish(s, 'gave up'); $('status').textContent = 'المايك ما اشتغل. اضغط مرة ثانية، أو استعمل مايك الكيبورد.'; }
+      else { finish(s, 'gave up'); setMode('kbd'); $('status').textContent = 'المايك المباشر ما اشتغل، حوّلتك لمايك الكيبورد. اضغط المايك مرة ثانية.'; }
     }
   }
 
+  // ---------- two ways to talk ----------
+  // "kbd": the phone keyboard's own dictation mic types into the box, and we save it by ourselves
+  //        once the words stop coming. This is the reliable way on iPhone.
+  // "live": the browser's speech recognition (works well on Android/Chrome).
+  let mode = localStorage.getItem('masareef.mic');
+  if (!SR) mode = 'kbd';
+  else if (mode !== 'kbd' && mode !== 'live') mode = isIOS ? 'kbd' : 'live';
+  function setMode(m) {
+    mode = SR ? m : 'kbd';
+    localStorage.setItem('masareef.mic', mode);
+    $('micMode').textContent = mode === 'kbd'
+      ? (SR ? 'الطريقة: مايك الكيبورد · جرّب المايك المباشر' : 'الطريقة: مايك الكيبورد')
+      : 'الطريقة: المايك المباشر · بدّل لمايك الكيبورد';
+    $('micMode').disabled = !SR;
+    if (!$('mic').classList.contains('on')) $('status').textContent = mode === 'kbd' ? 'اضغط المايك، وبعدين زر المايك اللي بالكيبورد واحجي' : idle;
+  }
+  setMode(mode);
+  $('micMode').onclick = () => { if (session) finish(session, 'mode'); stopDictation(); setMode(mode === 'kbd' ? 'live' : 'kbd'); };
+
+  let dictating = false, dictTimer = 0;
+  function startDictation() {
+    dictating = true;
+    $('typeForm').classList.add('dictating');
+    $('typeIn').focus();                       // must happen inside the tap so the keyboard opens
+    $('status').classList.remove('ok');
+    $('status').textContent = 'اضغط زر المايك اللي بأسفل الكيبورد واحجي، وأنا أسجّل لحالي';
+    $('heard').textContent = '';
+    L('dictation mode');
+  }
+  function stopDictation() {
+    dictating = false; clearTimeout(dictTimer);
+    $('typeForm').classList.remove('dictating');
+  }
+  $('typeIn').addEventListener('input', () => {
+    if (!dictating) return;
+    clearTimeout(dictTimer);
+    const v = $('typeIn').value.trim();
+    $('heard').textContent = v;
+    // save once the dictated words stop changing for a moment and there is an amount in them
+    if (v && P.parse(v).length) dictTimer = setTimeout(() => { L('dictation save "' + v + '"'); $('typeForm').requestSubmit(); }, 2200);
+  });
+  $('typeIn').addEventListener('blur', () => {
+    if (!dictating) return;
+    const v = $('typeIn').value.trim();
+    if (v && P.parse(v).length) $('typeForm').requestSubmit();
+    stopDictation();
+  });
+
   $('mic').onclick = () => {
-    if (!SR) return;
+    if (mode === 'kbd') { startDictation(); return; }
     if (session) { finish(session, 'tap'); return; }     // second tap = "I finished talking"
     const s = { text: '', done: false };
     session = s;
