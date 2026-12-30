@@ -31,9 +31,9 @@
   }
   :root[data-theme="dark"] { --paper: #15130f; --ink: #f4ede0; --muted: #a39a8a; --rule: #332f27; --faint: #221f19;
     --blue: #3150e6; --green: #4cc27f; --hl: #3150e6; color-scheme: dark; }
-  .theme { display: inline-flex; align-items: center; gap: 6px; font-size: 13px; font-weight: 700; padding: 5px 10px;
-    border: 2px solid var(--ink); border-radius: 99px; color: var(--ink); }
-  .theme svg { width: 16px; height: 16px; }
+  .theme { display: inline-flex; align-items: center; justify-content: center; width: 40px; height: 40px;
+    border: 2px solid var(--ink); border-radius: 50%; color: var(--ink); }
+  .theme svg { width: 20px; height: 20px; }
   .topend { display: flex; flex-direction: column; align-items: flex-end; gap: 6px; }
   * { box-sizing: border-box; }
   html { -webkit-text-size-adjust: 100%; }
@@ -161,7 +161,7 @@
 <body>
 <main>
   <div class="top">
-    <h1 class="serif">مصاريفي</h1>
+    <h1 class="serif" aria-label="مصاريفي">مصــاريفي</h1>
     <div class="topend">
       <button class="theme" id="themeBtn" type="button"></button>
       <span class="today" id="today"></span>
@@ -220,12 +220,12 @@
 
 <div class="toast" id="toast" role="status"><span id="toastMsg"></span><button id="undoBtn">تراجع</button></div>
 
-<script src="parser.js?v=8"></script>
+<script src="parser.js?v=9"></script>
 <script>
 (() => {
   'use strict';
   const P = window.MasareefParser;
-  const VERSION = '8';
+  const VERSION = '9';
   const KEY = 'masareef.v1';
   const $ = id => document.getElementById(id);
   const CAT = Object.fromEntries(P.CATS.concat(P.INCOME_CAT).map(c => [c.id, c]));
@@ -518,7 +518,7 @@
     if (s.done) return;
     const r = new SR();
     s.r = r; alive = r;
-    r.lang = 'ar-IQ'; r.interimResults = true; r.maxAlternatives = 3; r.continuous = false;
+    r.lang = isIOS ? 'ar-SA' : 'ar-IQ'; r.interimResults = true;   // iPhone speech has one Arabic: ar-SA r.maxAlternatives = 3; r.continuous = false;
     let started = false;
     r.onstart = () => { started = true; L('onstart'); if (!s.done) $('status').textContent = LISTEN; };
     r.onresult = ev => {
@@ -530,11 +530,11 @@
       s.quiet = setTimeout(() => finish(s, fin ? 'final' : 'quiet'), fin ? 500 : 1800);
     };
     r.onerror = ev => {
-      L('error ' + ev.error);
+      L('error ' + ev.error + (ev.message ? ' | ' + ev.message : ''));
       if (s.done || ev.error === 'aborted') return;
       if (ev.error === 'no-speech') { finish(s, 'no-speech'); $('status').textContent = 'ما سمعت شي، اضغط وعيدها.'; return; }
       const msgs = { 'not-allowed': 'المايك مسدود. اسمحله من الإعدادات ← Safari ← المايكروفون.',
-        'service-not-allowed': standalone ? 'الصوت ما يشتغل من الأيقونة بهالآيفون. افتح الموقع من Safari، أو استعمل مايك الكيبورد.' : 'لازم تشغّل Siri والإملاء من الإعدادات.',
+        'service-not-allowed': standalone ? 'الصوت ما يشتغل من الأيقونة بهالآيفون. افتح الموقع من Safari، أو استعمل مايك الكيبورد.' : 'الآيفون مانع التعرّف على الكلام. من الإعدادات: شغّل Siri والإملاء، واسمح لـ Safari من الخصوصية والأمن ← التعرّف على الكلام.',
         'network': 'الصوت يحتاج انترنت.', 'audio-capture': 'ما لكيت مايك.' };
       finish(s, 'error');
       $('status').textContent = msgs[ev.error] || 'صار خلل بالصوت، اضغط وعيدها.';
@@ -639,7 +639,7 @@
     if (remember) localStorage.setItem('masareef.theme', t);
     $('themeColor').content = t === 'dark' ? '#15130f' : '#fbf6ec';
     // the button offers the other mode
-    $('themeBtn').innerHTML = t === 'dark' ? SUN + 'نهاري' : MOON + 'ليلي';
+    $('themeBtn').innerHTML = t === 'dark' ? SUN : MOON;   // picture only, the name is in aria-label
     $('themeBtn').setAttribute('aria-label', t === 'dark' ? 'حوّل للوضع النهاري' : 'حوّل للوضع الليلي');
   }
   setTheme(document.documentElement.dataset.theme, false);
